@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day 10: MySQL ALTER &amp; Schema Evolution Lab</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: #1e293b;
+      --sub-bg: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #00758f;
+      --sky: #38bdf8;
+      --accent: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --purple: #a78bfa;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 32px 16px;
+      line-height: 1.6;
+    }
+
+    .container { max-width: 1080px; margin: 0 auto; }
+
+    header {
+      text-align: center;
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      font-size: 2.2rem;
+      background: linear-gradient(135deg, #38bdf8, #818cf8, #f59e0b);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+
+    header p { color: var(--text-muted); }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      padding: 10px 18px;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 6px;
+      white-space: nowrap;
+      transition: all 0.2s;
+    }
+
+    .tab-btn:hover { color: var(--text); background: var(--card-bg); }
+    .tab-btn.active { color: #fff; background: var(--primary); }
+
+    .panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px;
+      margin-bottom: 24px;
+      display: none;
+    }
+
+    .panel.active { display: block; }
+
+    h2 { font-size: 1.35rem; margin-bottom: 6px; }
+    .subtitle { color: var(--text-muted); font-size: 0.92rem; margin-bottom: 18px; }
+
+    .controls-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+
+    input, select {
+      background: var(--sub-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: 0.9rem;
+    }
+
+    input[type="text"] { font-family: monospace; min-width: 150px; }
+
+    .btn {
+      background: var(--primary);
+      border: none;
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .btn:hover { opacity: 0.92; }
+    .btn-accent { background: var(--accent); color: #052e16; }
+    .btn-warn { background: var(--warning); color: #0f172a; }
+    .btn-danger { background: var(--danger); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--sub-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .card h3 { color: var(--sky); font-size: 1.02rem; margin-bottom: 10px; }
+
+    .terminal {
+      background: #030712;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      min-height: 200px;
+      max-height: 280px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      line-height: 1.45;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th { color: var(--sky); }
+
+    code {
+      background: #030712;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 0.85em;
+      color: #fde68a;
+    }
+
+    pre.sql-out {
+      background: #030712;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.85rem;
+      color: #7dd3fc;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Day 10: MySQL ALTER &amp; Safe Table Evolution Lab</h1>
+      <p>Master <code>ALTER TABLE</code> (DDL) + <code>UPDATE</code> (DML) Expand–Backfill–Enforce–Contract Migrations, <code>INVISIBLE</code> Columns, and Charset Pitfalls</p>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab(event, 'migration')">Expand–Backfill–Enforce–Contract Lab</button>
+      <button class="tab-btn" onclick="switchTab(event, 'pitfalls')">ALTER Pitfalls &amp; Impact Analyzer</button>
+      <button class="tab-btn" onclick="switchTab(event, 'builder')">Single-Pass ALTER Builder</button>
+    </div>
+
+    <!-- TAB 1: MIGRATION STEPPER -->
+    <section id="migration" class="panel active">
+      <h2>Zero-Downtime Schema Evolution (<code>ALTER</code> + DML Backfill)</h2>
+      <p class="subtitle">Step through adding a mandatory <code>display_handle</code> column and retiring <code>legacy_note</code> via MySQL 8.0.23+ <code>INVISIBLE</code> columns.</p>
+
+      <div class="controls-row">
+        <button class="btn" onclick="stepExpand()">1. Expand (ADD NULL)</button>
+        <button class="btn btn-accent" onclick="stepBackfill()">2. Backfill (DML UPDATE)</button>
+        <button class="btn" onclick="stepEnforce()">3. Enforce (NOT NULL)</button>
+        <button class="btn btn-warn" onclick="stepInvisible()">4. Canary (SET INVISIBLE)</button>
+        <button class="btn btn-danger" onclick="stepDrop()">5. Contract (DROP legacy_note)</button>
+        <button class="btn" onclick="resetMigration()" style="background:#475569;margin-left:auto;">Reset</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Execution Log &amp; SQL History</h3>
+          <div id="migLog" class="terminal"></div>
+        </div>
+        <div class="card">
+          <h3>Live <code>SELECT * FROM users;</code> Output</h3>
+          <div id="migMeta" style="font-size:0.84rem;color:var(--text-muted);margin-bottom:8px;"></div>
+          <table>
+            <thead id="migHead"></thead>
+            <tbody id="migBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PITFALLS ANALYZER -->
+    <section id="pitfalls" class="panel">
+      <h2>MySQL 8.x <code>ALTER</code> Pitfalls &amp; Behavior Reference</h2>
+      <p class="subtitle">Select a tricky real-world <code>ALTER</code> scenario to inspect why it fails or rebuilds the table and how to handle it safely.</p>
+
+      <div class="controls-row">
+        <select id="pitfallSelect" onchange="renderPitfall()" style="flex:1;min-width:260px;">
+          <option value="ddl_vs_dml">Is ALTER DDL or DML? (Implicit Commit &amp; MDL Hazard)</option>
+          <option value="charset_trap">ALTER TABLE DEFAULT CHARSET vs CONVERT TO CHARACTER SET</option>
+          <option value="enum_pos">ENUM Append at End vs Insert in Middle</option>
+          <option value="pk_auto">DROP PRIMARY KEY when AUTO_INCREMENT is Active</option>
+          <option value="modify_omit">MODIFY COLUMN Omitting NOT NULL / DEFAULT</option>
+          <option value="check_not_enf">Adding CHECK Constraints to Dirty Legacy Data (NOT ENFORCED)</option>
+        </select>
+      </div>
+
+      <div id="pitfallCard" class="card" style="margin-bottom:14px;"></div>
+      <pre id="pitfallSql" class="sql-out"></pre>
+    </section>
+
+    <!-- TAB 3: SINGLE-PASS BUILDER -->
+    <section id="builder" class="panel">
+      <h2>Single-Pass <code>ALTER TABLE</code> Multi-Clause Generator</h2>
+      <p class="subtitle">Chain multiple alterations into one statement with safe <code>lock_wait_timeout</code> and <code>ALGORITHM</code> guards.</p>
+
+      <div class="controls-row">
+        <input type="text" id="altTbl" value="orders" oninput="renderAltBuilder()" />
+        <input type="text" id="altCol" value="coupon_code" oninput="renderAltBuilder()" />
+        <select id="altAction" onchange="renderAltBuilder()">
+          <option value="chain_add_idx">Chain: ADD COLUMN + ADD INDEX</option>
+          <option value="rename_col">RENAME COLUMN (8.0+)</option>
+          <option value="invisible_col">ALTER COLUMN SET INVISIBLE (8.0.23+)</option>
+          <option value="invisible_idx">ALTER INDEX INVISIBLE (8.0+)</option>
+          <option value="convert_utf8">CONVERT TO CHARACTER SET utf8mb4</option>
+        </select>
+        <select id="altAlgo" onchange="renderAltBuilder()">
+          <option value="INSTANT">ALGORITHM=INSTANT</option>
+          <option value="INPLACE, LOCK=NONE">ALGORITHM=INPLACE, LOCK=NONE</option>
+          <option value="DEFAULT">ALGORITHM=DEFAULT</option>
+        </select>
+      </div>
+
+      <pre id="altSqlOut" class="sql-out"></pre>
+    </section>
+  </div>
+
+  <script>
+    function switchTab(e, id) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      e.currentTarget.classList.add('active');
+      document.getElementById(id).classList.add('active');
+    }
+
+    // TAB 1 STATE
+    let mig = null;
+
+    function resetMigration() {
+      mig = {
+        hasHandle: false,
+        handleNotNull: false,
+        legacyState: 'VISIBLE', // VISIBLE | INVISIBLE | DROPPED
+        rows: [
+          { user_id: 1, username: 'Sameer', legacy_note: 'Verified dev', handle: null },
+          { user_id: 2, username: 'Alice',  legacy_note: 'Trial user',   handle: null }
+        ]
+      };
+      document.getElementById('migLog').textContent =
+        "Baseline `users` table ready. Notice you can test clicking Step 3 before Step 2 to see the NULL failure!\n";
+      renderMigration();
+    }
+
+    function addMigLog(sql, msg) {
+      const el = document.getElementById('migLog');
+      el.textContent += `\nmysql> ${sql}\n${msg}\n`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function renderMigration() {
+      const cols = ['user_id', 'username'];
+      if (mig.legacyState === 'VISIBLE') cols.push('legacy_note');
+      if (mig.hasHandle) cols.push('handle');
+
+      document.getElementById('migMeta').textContent =
+        `Visible in SELECT *: [${cols.join(', ')}] | legacy_note: ${mig.legacyState} | handle NOT NULL: ${mig.handleNotNull}`;
+
+      const thead = document.getElementById('migHead');
+      const tbody = document.getElementById('migBody');
+      thead.replaceChildren();
+      tbody.replaceChildren();
+
+      const htr = document.createElement('tr');
+      cols.forEach(c => {
+        const th = document.createElement('th');
+        th.textContent = c;
+        htr.appendChild(th);
+      });
+      thead.appendChild(htr);
+
+      mig.rows.forEach(r => {
+        const tr = document.createElement('tr');
+        cols.forEach(c => {
+          const td = document.createElement('td');
+          td.textContent = r[c] === null ? 'NULL' : String(r[c]);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    function stepExpand() {
+      const sql = "ALTER TABLE users ADD COLUMN handle VARCHAR(64) NULL, ALGORITHM=INSTANT;";
+      if (mig.hasHandle) return addMigLog(sql, "ERROR 1060: Duplicate column name 'handle'");
+      mig.hasHandle = true;
+      addMigLog(sql, "Query OK (INSTANT: 0 rows copied; existing rows receive NULL)");
+      renderMigration();
+    }
+
+    function stepBackfill() {
+      const sql = "UPDATE users SET handle = LOWER(CONCAT('@', username)) WHERE user_id > 0 AND handle IS NULL;";
+      if (!mig.hasHandle) return addMigLog(sql, "ERROR 1054: Unknown column 'handle' — run Step 1 Expand first!");
+      mig.rows.forEach(r => { if (r.handle === null) r.handle = `@${r.username.toLowerCase()}`; });
+      addMigLog(sql, `Query OK, ${mig.rows.length} rows backfilled via DML UPDATE.`);
+      renderMigration();
+    }
+
+    function stepEnforce() {
+      const sql = "ALTER TABLE users MODIFY COLUMN handle VARCHAR(64) NOT NULL, ADD CONSTRAINT uq_handle UNIQUE (handle);";
+      if (!mig.hasHandle) return addMigLog(sql, "ERROR 1054: Unknown column 'handle'");
+      if (mig.rows.some(r => r.handle === null)) {
+        return addMigLog(sql, "❌ ERROR 1138: Invalid use of NULL value! Run Step 2 DML Backfill first.");
+      }
+      mig.handleNotNull = true;
+      addMigLog(sql, "Query OK: NOT NULL & UNIQUE constraints enforced safely!");
+      renderMigration();
+    }
+
+    function stepInvisible() {
+      const sql = "ALTER TABLE users ALTER COLUMN legacy_note SET INVISIBLE;";
+      if (mig.legacyState === 'DROPPED') return addMigLog(sql, "ERROR 1054: legacy_note already dropped.");
+      mig.legacyState = 'INVISIBLE';
+      addMigLog(sql, "Query OK: `legacy_note` hidden from `SELECT *` (reversible canary!).");
+      renderMigration();
+    }
+
+    function stepDrop() {
+      const sql = "ALTER TABLE users DROP COLUMN legacy_note;";
+      if (mig.legacyState === 'DROPPED') return addMigLog(sql, "ERROR 1091: Can't DROP 'legacy_note'; already dropped.");
+      mig.legacyState = 'DROPPED';
+      addMigLog(sql, "Query OK: `legacy_note` permanently dropped.");
+      renderMigration();
+    }
+
+    // TAB 2 PITFALLS
+    const PITFALLS = {
+      ddl_vs_dml: {
+        title: 'ALTER is DDL (Triggers Implicit COMMIT & Metadata Lock)',
+        desc: 'Unlike DML (INSERT/UPDATE/DELETE), ALTER TABLE immediately commits any open transaction, cannot be rolled back, and waits for an exclusive Metadata Lock (MDL). Use lock_wait_timeout to prevent traffic pile-ups.',
+        sql: `SET SESSION lock_wait_timeout = 5;
+ALTER TABLE orders
+  ADD COLUMN gift_wrap BOOLEAN NOT NULL DEFAULT FALSE,
+  ALGORITHM=INSTANT;`
+      },
+      charset_trap: {
+        title: 'DEFAULT CHARSET Does NOT Upgrade Existing Columns',
+        desc: 'ALTER TABLE ... DEFAULT CHARSET=utf8mb4 only changes defaults for future columns. Use CONVERT TO CHARACTER SET to upgrade existing latin1/utf8mb3 text columns.',
+        sql: `-- ❌ Leaves existing VARCHAR columns as latin1:
+ALTER TABLE legacy_notes DEFAULT CHARACTER SET utf8mb4;
+
+-- ✅ Actually converts existing columns & data to utf8mb4:
+ALTER TABLE legacy_notes
+  CONVERT TO CHARACTER SET utf8mb4
+  COLLATE utf8mb4_0900_ai_ci;`
+      },
+      enum_pos: {
+        title: 'ENUM Append (INSTANT) vs Middle Insert (COPY)',
+        desc: 'Appending a new ENUM value at the end keeps existing 1-byte indices intact. Inserting in the middle shifts integer mappings and forces a slow table COPY.',
+        sql: `-- ✅ Fast metadata-only append at end:
+ALTER TABLE orders MODIFY COLUMN status ENUM('PENDING', 'PAID', 'SHIPPED') NOT NULL;
+
+-- ❌ Slow full-table rebuild (inserts in middle):
+ALTER TABLE orders MODIFY COLUMN status ENUM('PENDING', 'CANCELLED', 'PAID', 'SHIPPED') NOT NULL;`
+      },
+      pk_auto: {
+        title: 'DROP PRIMARY KEY Requires Stripping AUTO_INCREMENT First',
+        desc: 'InnoDB requires an AUTO_INCREMENT column to be keyed. Remove AUTO_INCREMENT in the same ALTER before dropping the Primary Key.',
+        sql: `ALTER TABLE seq_demo
+  MODIFY COLUMN id INT UNSIGNED NOT NULL,
+  DROP PRIMARY KEY,
+  ADD PRIMARY KEY (tenant_id, id);`
+      },
+      modify_omit: {
+        title: 'MODIFY COLUMN Silently Drops Unspecified NOT NULL / DEFAULT',
+        desc: 'MODIFY COLUMN overwrites the complete column definition. Always repeat NOT NULL, DEFAULT, and COMMENT, or use RENAME COLUMN when only changing a name.',
+        sql: `-- ❌ Accidentally makes username NULLable:
+ALTER TABLE users MODIFY COLUMN username VARCHAR(80);
+
+-- ✅ Preserves constraints:
+ALTER TABLE users MODIFY COLUMN username VARCHAR(80) NOT NULL;`
+      },
+      check_not_enf: {
+        title: 'CHECK ... NOT ENFORCED -> DML Cleanup -> ENFORCED',
+        desc: 'Attach CHECK constraints with NOT ENFORCED (8.0.16+) when legacy rows violate the rule, clean them via UPDATE, then enable ENFORCED.',
+        sql: `ALTER TABLE products ADD CONSTRAINT chk_price CHECK (unit_price >= 0) NOT ENFORCED;
+UPDATE products SET unit_price = 99.00 WHERE product_id > 0 AND unit_price < 0;
+ALTER TABLE products ALTER CHECK chk_price ENFORCED;`
+      }
+    };
+
+    function renderPitfall() {
+      const p = PITFALLS[document.getElementById('pitfallSelect').value];
+      const box = document.getElementById('pitfallCard');
+      box.replaceChildren();
+      const h = document.createElement('h3');
+      h.textContent = p.title;
+      const d = document.createElement('p');
+      d.style.color = 'var(--text-muted)';
+      d.style.fontSize = '0.9rem';
+      d.textContent = p.desc;
+      box.append(h, d);
+      document.getElementById('pitfallSql').textContent = p.sql;
+    }
+
+    // TAB 3 BUILDER
+    function renderAltBuilder() {
+      const tbl = (document.getElementById('altTbl').value || 'orders').replace(/[^a-zA-Z0-9_]/g, '') || 'orders';
+      const col = (document.getElementById('altCol').value || 'coupon_code').replace(/[^a-zA-Z0-9_]/g, '') || 'coupon_code';
+      const act = document.getElementById('altAction').value;
+      const algo = document.getElementById('altAlgo').value;
+
+      let body = '';
+      if (act === 'chain_add_idx') {
+        body = `ALTER TABLE ${tbl}\n  ADD COLUMN ${col} VARCHAR(30) NULL,\n  ADD INDEX idx_${tbl}_${col} (${col}),\n  ALGORITHM=${algo === 'INSTANT' ? 'INPLACE, LOCK=NONE' : algo};`;
+      } else if (act === 'rename_col') {
+        body = `ALTER TABLE ${tbl}\n  RENAME COLUMN ${col} TO ${col}_v2,\n  ALGORITHM=${algo};`;
+      } else if (act === 'invisible_col') {
+        body = `ALTER TABLE ${tbl}\n  ALTER COLUMN ${col} SET INVISIBLE;`;
+      } else if (act === 'invisible_idx') {
+        body = `ALTER TABLE ${tbl}\n  ALTER INDEX idx_${tbl}_${col} INVISIBLE;`;
+      } else if (act === 'convert_utf8') {
+        body = `ALTER TABLE ${tbl}\n  CONVERT TO CHARACTER SET utf8mb4\n  COLLATE utf8mb4_0900_ai_ci;`;
+      }
+
+      document.getElementById('altSqlOut').textContent =
+        `SET SESSION lock_wait_timeout = 5;\n${body}`;
+    }
+
+    resetMigration();
+    renderPitfall();
+    renderAltBuilder();
+  </script>
+</body>
+</html>
